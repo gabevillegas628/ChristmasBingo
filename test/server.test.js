@@ -40,7 +40,12 @@ const act = (who, body) => post(`/api/games/${who.code}/act`, { token: who.token
 test('a whole game: join, deal, call, bingo, undo, restart, new round', async () => {
   const host = await post('/api/games', { name: 'Nick' });
   assert.equal(host.status, 201);
+  assert.equal((await post(`/api/games/${host.code}/join`, { name: 'Holly' })).status, 400);
+  for (const text of ['Holly', 'Tardy']) await act(host, { type: 'add', list: 'people', text });
   const holly = await post(`/api/games/${host.code}/join`, { name: 'Holly' });
+  const lobby = await (await fetch(`${base}/api/games/${host.code}`)).json();
+  assert.deepEqual(lobby.joined, ['Nick', 'Holly']);
+  assert.deepEqual(lobby.waiting, ['Ann', 'Bob', 'Timmy', 'Tardy']);
   assert.equal((await post(`/api/games/${host.code}/join`, { name: ' holly ' })).status, 409);
   assert.equal((await post(`/api/games/${host.code}/join`, { name: 'holly', itsMe: true })).token, holly.token);
 
@@ -149,6 +154,7 @@ test('tags follow edits, and games saved without tags still open', async () => {
 
 test('the host can rename a player, who keeps their board and marks', async () => {
   const host = await post('/api/games', { name: 'Nick' });
+  await act(host, { type: 'add', list: 'people', text: "TETE'" });
   const oops = await post(`/api/games/${host.code}/join`, { name: "TETE'" });
   await act(host, { type: 'deal', round: 0 });
   let s = await view(oops);

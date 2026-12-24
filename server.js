@@ -388,7 +388,9 @@ async function api(req, res, url) {
   if (!game) throw new UserError('No game with that code. Check the letters and try again.', 404);
 
   if (req.method === 'GET' && !verb) {
-    return json(res, 200, { code: game.code, host: game.players.find((p) => p.id === game.host).name });
+    const joined = game.players.map((p) => p.name);
+    const waiting = game.people.filter((n) => !joined.some((j) => sameName(j, n)));
+    return json(res, 200, { code: game.code, host: game.players.find((p) => p.id === game.host).name, waiting, joined });
   }
   if (req.method === 'GET' && verb === 'qr.svg') {
     const proto = req.headers['x-forwarded-proto']?.split(',')[0] ?? 'http';
@@ -417,7 +419,10 @@ async function api(req, res, url) {
       return json(res, 200, { code: game.code, token: existing.token });
     }
     if (game.players.length >= MAX.players) throw new UserError('This game is full.');
-    const player = addPlayer(game, name);
+    // Joining is by picking from the host's list, so names on boards always match.
+    const listed = game.people.find((p) => sameName(p, name));
+    if (!listed) throw new UserError('That name is not on the list. Refresh the page and pick yours.');
+    const player = addPlayer(game, listed);
     changed(game);
     return json(res, 201, { code: game.code, token: player.token });
   }

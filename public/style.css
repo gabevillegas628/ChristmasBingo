@@ -62,8 +62,14 @@ label { display: block; font-weight: 600; margin-bottom: 6px; }
 .welcome .house { max-width: 260px; margin: 0 auto 22px; pointer-events: none; }
 .welcome .grid { gap: 11px 7px; }
 .welcome .window { min-height: 34px; }
+.names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.names .name { min-height: 56px; padding: 8px; border: 2px solid var(--lamp); border-radius: 12px; background: transparent; font: 700 20px/1.1 var(--display); overflow-wrap: anywhere; }
+.names .joined { border-color: var(--line); color: var(--mist); }
+.names small { display: block; font: 500 15px/1.2 var(--body); }
 .note { padding-top: 1vh; }
-.note .house { max-width: 150px; margin-bottom: 16px; }
+.welcome:has(.names) { padding-top: 1vh; }
+.welcome:has(.names) .window { min-height: 22px; }
+.welcome:has(.names) .house, .note .house { max-width: 150px; margin-bottom: 16px; }
 .note .window { min-height: 22px; }
 .welcome h1 { font-size: 40px; font-weight: 800; text-align: center; }
 .welcome .lead { text-align: center; font-size: 21px; margin: 10px auto 26px; max-width: 24em; text-wrap: balance; }

@@ -170,43 +170,67 @@ function showHome() {
   );
 }
 
+let joinTimer = null;
+
 async function showJoin(code) {
-  let info;
-  try {
+  clearTimeout(joinTimer);
+  const load = async () => {
     const res = await fetch(`/api/games/${code}`);
-    info = await res.json();
+    const info = await res.json();
     if (!res.ok) throw new Error(info.error);
-  } catch (err) {
+    return info;
+  };
+  let info;
+  try { info = await load(); } catch (err) {
     welcome(h('div', { class: 'stack' },
       h('p', { class: 'lead' }, err.message),
       h('button', { class: 'btn', onclick: () => { history.pushState(null, '', '/'); route(); } }, 'Go to the front page')));
     return;
   }
-  const name = nameField();
-  const error = h('p', { class: 'error', role: 'alert' });
-  const button = h('button', { class: 'btn' }, 'Join the game');
-  const join = async (itsMe) => {
-    const joined = await post(`/api/games/${code}/join`, { name: name.value, itsMe });
-    store.set('bingo-name', name.value.trim());
-    enter(joined);
+
+  const join = async (name, itsMe) => {
+    try {
+      const joined = await post(`/api/games/${code}/join`, { name, itsMe });
+      clearTimeout(joinTimer);
+      store.set('bingo-name', name);
+      enter(joined);
+    } catch (err) {
+      toast(err.message);
+      showJoin(code);
+    }
   };
+  const nameButton = (name, joined) => h('button', {
+    class: `name${joined ? ' joined' : ''}`,
+    onclick: () => confirmSheet(joined ? {
+      title: `${name} already joined`,
+      body: 'If that is you on another phone or browser, you can pick up the same board here. If not, go back and pick your own name.',
+      yes: `I’m ${name}`,
+      action: () => join(name, true),
+    } : { title: `Join as ${name}?`, yes: `Yes, I’m ${name}`, action: () => join(name, false) }),
+  }, name, joined && h('small', {}, 'Joined'));
+
+  const names = h('div', { class: 'names' });
+  const fill = () => names.replaceChildren(
+    ...info.waiting.map((n) => nameButton(n, false)),
+    ...info.joined.map((n) => nameButton(n, true)),
+  );
+  fill();
   welcome(
     h('p', { class: 'lead' }, `${info.host} is hosting. Spot the family being themselves, light five windows in a row, and the whole house lights up.`),
-    h('form', {
-      class: 'stack',
-      onsubmit: submitter(error, button, async () => {
-        try { await join(false); } catch (err) {
-          if (!err.taken) throw err;
-          confirmSheet({
-            title: `${err.taken} is already playing`,
-            body: 'If that is you on another phone or browser, you can pick up the same board here. If not, go back and use a different name.',
-            yes: `I'm ${err.taken}`,
-            action: () => join(true).catch((e) => { error.textContent = e.message; }),
-          });
-        }
-      }),
-    }, h('div', {}, h('label', { for: 'name' }, 'Your name'), name), error, button),
+    h('h2', { style: 'margin-bottom:12px' }, 'Who are you?'),
+    names,
+    h('p', { class: 'hint muted' }, `Not on the list? Ask ${info.host} to add you, and your name will show up here.`),
   );
+  // Keep the list fresh while people decide.
+  const refresh = async () => {
+    if (!names.isConnected) return;
+    try {
+      const next = await load();
+      if (JSON.stringify(next) !== JSON.stringify(info)) { info = next; fill(); }
+    } catch { /* try again next time */ }
+    if (names.isConnected) joinTimer = setTimeout(refresh, 4000);
+  };
+  joinTimer = setTimeout(refresh, 4000);
 }
 
 // ---------- live game ----------
@@ -455,7 +479,7 @@ function settings(s) {
       h('p', { class: 'muted' }, 'Tap a name to change it.'),
       playersChips(s),
       s.players.length === 1 && h('p', { class: 'muted' }, 'Just you so far. People show up here as they join.')),
-    editableList(s, { list: 'people', title: 'Names', note: 'Anyone who will be there, playing or not. Tap Adult or Kid to switch.', placeholder: 'Add a name', max: 18 }),
+    editableList(s, { list: 'people', title: 'Names', note: 'Everyone who will be there. People pick their name from this list when they join. Tap Adult or Kid to switch.', placeholder: 'Add a name', max: 18 }),
     editableList(s, { list: 'actions', title: 'Actions', note: 'Each one gets a random name in front of it. Tap the tag to pick whose names it can get: anyone, adults or kids.', placeholder: 'Add an action', max: 48 }),
     editableList(s, { list: 'events', title: 'Things that just happen', note: 'These go on boards without a name.', placeholder: 'Add a happening', max: 48 }),
     h('div', { class: 'start pair' },
