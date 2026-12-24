@@ -146,3 +146,30 @@ test('tags follow edits, and games saved without tags still open', async () => {
   assert.equal(s.kidIdeas, 0);
   assert.equal(s.tags.kidActions.length, s.actions.length - 2);
 });
+
+test('the host can rename a player, who keeps their board and marks', async () => {
+  const host = await post('/api/games', { name: 'Nick' });
+  const oops = await post(`/api/games/${host.code}/join`, { name: "TETE'" });
+  await act(host, { type: 'deal', round: 0 });
+  let s = await view(oops);
+  const { board, me } = s;
+  await act(oops, { type: 'call', space: board[0].id, round: 1 });
+  const rename = (who, name, dropOld = true) => act(who, { type: 'rename', player: me.id, name, dropOld });
+  assert.equal((await rename(oops, 'Ann')).status, 403);
+  assert.equal((await rename(host, 'nick')).status, 400);
+  assert.equal((await rename(host, 'Ann')).status, 200);
+  s = await view(oops);
+  assert.equal(s.me.name, 'Ann');
+  assert.deepEqual(s.board, board);
+  assert.equal(s.calls[0].byName, 'Ann');
+  assert.deepEqual(s.people, ['Ann', 'Bob', 'Timmy', 'Nick']);
+
+  await rename(host, 'Zed', false); // Ann is a real person, so she stays listed
+  assert.deepEqual((await view(host)).people, ['Ann', 'Bob', 'Timmy', 'Nick', 'Zed']);
+  await rename(host, 'ZED');
+  assert.deepEqual((await view(host)).people, ['Ann', 'Bob', 'Timmy', 'Nick', 'ZED']);
+  await rename(host, 'Timmy');
+  s = await view(host);
+  assert.deepEqual(s.people, ['Ann', 'Bob', 'Timmy', 'Nick']);
+  assert.deepEqual(s.tags.kids, ['Timmy']);
+});

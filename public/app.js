@@ -262,6 +262,10 @@ async function act(body) {
 }
 
 function announce(before, now) {
+  if (before.me.name !== now.me.name) {
+    store.set('bingo-name', now.me.name);
+    toast(`Your name is now ${now.me.name}.`);
+  }
   if (before.round !== now.round || before.status !== now.status) {
     closeSheet();
     window.scrollTo(0, 0);
@@ -448,6 +452,7 @@ function settings(s) {
     h('button', { class: 'btn quiet', style: 'margin-top:14px', onclick: () => share(s.code) }, `Share link (code ${s.code})`),
     h('section', { class: 'section' },
       h('h2', {}, `Who’s joined (${s.players.length})`),
+      h('p', { class: 'muted' }, 'Tap a name to change it.'),
       playersChips(s),
       s.players.length === 1 && h('p', { class: 'muted' }, 'Just you so far. People show up here as they join.')),
     editableList(s, { list: 'people', title: 'Names', note: 'Anyone who will be there, playing or not. Tap Adult or Kid to switch.', placeholder: 'Add a name', max: 18 }),
@@ -461,9 +466,40 @@ function settings(s) {
 
 // ---------- lobby pieces ----------
 
+function renameSheet(player) {
+  const s = live.state;
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const input = h('input', { id: 'rename', maxlength: 18, value: player.name, autocomplete: 'off', autocapitalize: 'words' });
+  const free = s.people.filter((n) => !s.players.some((p) => same(p.name, n)));
+  const drop = h('input', { type: 'checkbox', id: 'drop-old', checked: true });
+  const error = h('p', { class: 'error', role: 'alert' });
+  const save = h('button', { class: 'btn' }, 'Save');
+  openSheet(
+    h('h2', {}, `Change ${player.name}’s name`),
+    h('p', {}, 'They stay in the game and keep their board.'),
+    h('form', {
+      class: 'stack',
+      onsubmit: submitter(error, save, async () => {
+        await post(`/api/games/${live.code}/act`, { token: live.token, type: 'rename', player: player.id, name: input.value, dropOld: drop.checked });
+        closeSheet();
+      }),
+    },
+    h('div', {}, h('label', { for: 'rename' }, 'New name'), input),
+    free.length > 0 && h('div', {},
+      h('p', { class: 'muted', style: 'margin-bottom:8px' }, 'On your list, not joined yet:'),
+      h('div', { class: 'chips', style: 'margin:0' }, free.map((n) => h('button', { type: 'button', class: 'pick', onclick: () => { input.value = n; } }, n)))),
+    s.people.some((n) => same(n, player.name)) && h('label', { class: 'check', for: 'drop-old' }, drop, `Take “${player.name}” off the names list`),
+    s.status === 'playing' && h('p', { class: 'muted' }, 'Windows already on boards keep the old name until you deal new ones.'),
+    error, save,
+    h('button', { type: 'button', class: 'btn quiet', onclick: closeSheet }, 'Cancel')),
+  );
+}
+
 function playersChips(s) {
   return h('ul', { class: 'chips', style: 'margin-top:12px' }, s.players.map((p) => h('li', { class: 'player' },
-    p.name + (p.host ? ' (host)' : ''),
+    s.me.host
+      ? h('button', { class: 'rename', 'aria-label': `Change ${p.name}’s name`, onclick: () => renameSheet(p) }, p.name + (p.host ? ' (host)' : ''))
+      : p.name + (p.host ? ' (host)' : ''),
     s.me.host && !p.host && h('button', {
       'aria-label': `Remove ${p.name} from the game`,
       onclick: () => confirmSheet({

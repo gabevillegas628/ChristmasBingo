@@ -292,6 +292,35 @@ function act(game, me, body) {
       updateBingos(game);
       break;
     }
+    // Players are known by id and token, so a new name changes nothing on their phone.
+    case 'rename': {
+      hostOnly();
+      const player = game.players.find((p) => p.id === body.player);
+      if (!player) throw new UserError('That player has left.', 409);
+      const name = requireName(body.name);
+      if (game.players.some((p) => p !== player && sameName(p.name, name))) {
+        throw new UserError(`${name} is already playing.`);
+      }
+      const listed = game.people.some((p) => sameName(p, name));
+      const at = game.people.findIndex((p) => sameName(p, player.name));
+      if (at >= 0 && (body.dropOld === true || sameName(player.name, name))) {
+        const old = game.people[at];
+        const wasKid = game.tags.kids.includes(old);
+        setTag(game, 'people', old, null);
+        if (listed && !sameName(old, name)) game.people.splice(at, 1);
+        else {
+          game.people[at] = name;
+          if (wasKid || KIDS.some((k) => sameName(k, name))) setTag(game, 'people', name, 'kid');
+        }
+      } else if (!listed && game.people.length < MAX.people) {
+        game.people.push(name);
+        if (KIDS.some((k) => sameName(k, name))) setTag(game, 'people', name, 'kid');
+      }
+      player.name = name;
+      for (const c of game.calls) if (c.by === player.id) c.byName = name;
+      for (const b of game.bingos) if (b.player === player.id) b.name = name;
+      break;
+    }
     case 'kick': {
       hostOnly();
       if (body.player === game.host) throw new UserError('The host has to stay.');
