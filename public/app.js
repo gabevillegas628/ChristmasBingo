@@ -268,6 +268,7 @@ function announce(before, now) {
     if (before.status === 'playing') toast('New boards! Everyone starts fresh.');
     return;
   }
+  if (now.status === 'playing' && !cardOpened(now)) return; // no spoilers before the note
   const newWins = now.bingos.filter((b) => !before.bingos.some((o) => o.player === b.player));
   if (newWins.length) {
     const mine = newWins.some((b) => b.player === now.me.id);
@@ -295,7 +296,7 @@ function render(before) {
   const typing = [...app.querySelectorAll('input[data-keep]')]
     .filter((i) => i.value !== i.defaultValue || i === document.activeElement)
     .map((i) => ({ key: i.dataset.keep, value: i.value, focused: i === document.activeElement, caret: i.selectionStart }));
-  const screen = live.settings ? settings(s) : s.status === 'lobby' ? lobby(s) : game(s, before);
+  const screen = live.settings ? settings(s) : s.status === 'lobby' ? lobby(s) : cardOpened(s) ? game(s, before) : closedCard(s);
   rendering = true;
   app.replaceChildren(
     ...(live.online === false ? [h('p', { class: 'offline', role: 'status' }, 'Reconnecting…')] : []),
@@ -511,6 +512,27 @@ function tapWindow(space) {
 }
 
 const timeOf = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+// Everyone reads this once per round, before they see their card.
+const openedKey = (code) => `bingo-opened:${code}`;
+const cardOpened = (s) => live.openedRound === s.round || store.get(openedKey(s.code)) === s.round;
+
+function closedCard(s) {
+  const windows = Array.from({ length: 25 }, () => h('div', { class: 'window' }));
+  return [h('div', { class: 'welcome note' },
+    h('div', { 'aria-hidden': 'true' }, house(windows, false)),
+    h('h1', {}, 'Your card is ready'),
+    h('p', { class: 'lead' }, 'The computer matched names and actions completely at random. Nobody chose what goes with your name, or anyone else’s, so please don’t take it personally. It’s all in good fun!'),
+    h('button', {
+      class: 'btn',
+      onclick: () => {
+        live.openedRound = s.round;
+        store.set(openedKey(s.code), s.round);
+        render(live.state);
+        window.scrollTo(0, 0);
+      },
+    }, 'Open my card'))];
+}
 
 // One long word needs smaller type to stay on one line.
 const sizeClass = ({ text }) => (/\S{10}/.test(text) ? ' wide' : text.length > 24 ? ' long' : '');
