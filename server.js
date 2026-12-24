@@ -399,6 +399,16 @@ async function api(req, res, url) {
     act(game, player, body);
     return json(res, 200, { ok: true });
   }
+  // A made-up card from the current lists. Nothing is saved, so real boards stay as they are.
+  if (req.method === 'POST' && verb === 'sample') {
+    const body = await readBody(req);
+    const player = game.players.find((p) => p.token === body.token);
+    if (player?.id !== game.host) throw new UserError('Only the host can do that.', 403);
+    if (possibleSpaces(game) < SPACES) throw new UserError('Add more people or things to fill a board.');
+    const name = game.people.length ? game.people[randomInt(game.people.length)] : player.name;
+    const deck = buildDeck(game);
+    return json(res, 200, { name, board: dealBoard(deck, name).map((id) => deck[id]) });
+  }
   throw new UserError('Not found.', 404);
 }
 

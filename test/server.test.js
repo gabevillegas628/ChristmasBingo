@@ -75,6 +75,14 @@ test('a whole game: join, deal, call, bingo, undo, restart, new round', async ()
   await act(host, { type: 'undo', space: s.board[0].id, round: 1 });
   assert.equal((await view(holly)).bingos.length, 0);
 
+  // A sample never touches the real round.
+  assert.equal((await post(`/api/games/${host.code}/sample`, { token: holly.token })).status, 403);
+  const unchanged = await view(host);
+  const sample = await post(`/api/games/${host.code}/sample`, { token: host.token });
+  assert.equal(sample.board.length, 24);
+  assert.ok(sample.board.every((x) => x.person !== sample.name));
+  assert.deepEqual(await view(host), unchanged);
+
   const late = await post(`/api/games/${host.code}/join`, { name: 'Tardy' });
   assert.equal((await view(late)).board.length, 24);
 

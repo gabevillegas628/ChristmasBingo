@@ -253,7 +253,7 @@ window.addEventListener('pageshow', (e) => { if (e.persisted && live) connect();
 
 async function act(body) {
   try {
-    await post(`/api/games/${live.code}/act`, { token: live.token, ...body });
+    await (live.pending = post(`/api/games/${live.code}/act`, { token: live.token, ...body }));
     return true;
   } catch (err) {
     toast(err.message);
@@ -413,6 +413,29 @@ function dealButton(s) {
   ];
 }
 
+async function showSample() {
+  const mine = live;
+  try {
+    await mine.pending?.catch(() => {}); // let an edit that is still saving land first
+    const { name, board } = await post(`/api/games/${mine.code}/sample`, { token: mine.token });
+    if (mine !== live) return;
+    const cells = [...board.slice(0, 12), null, ...board.slice(12)];
+    openSheet(
+      h('h2', {}, `A card ${name} could get`),
+      h('p', { class: 'muted' }, 'Just an example. Real boards are dealt fresh.'),
+      house(cells.map((space) => (space
+        ? h('div', { class: `window${sizeClass(space)}` }, windowText(space))
+        : h('div', { class: 'window lit' }, wreath()))), false),
+      h('div', { class: 'pair sheet-buttons' },
+        h('button', { class: 'btn quiet', onclick: closeSheet }, 'Close'),
+        h('button', { class: 'btn', onclick: showSample }, 'Show another')),
+    );
+    sheet.scrollTop = 0;
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
 function settings(s) {
   return [
     h('div', { class: 'top' },
@@ -424,7 +447,9 @@ function settings(s) {
     editableList(s, { list: 'people', title: 'Names', note: 'Anyone who will be there, playing or not. Tap Adult or Kid to switch.', placeholder: 'Add a name', max: 18 }),
     editableList(s, { list: 'actions', title: 'Actions', note: 'Each one gets a random name in front of it. Tap the tag to pick whose names it can get: anyone, adults or kids.', placeholder: 'Add an action', max: 48 }),
     editableList(s, { list: 'events', title: 'Things that just happen', note: 'These go on boards without a name.', placeholder: 'Add a happening', max: 48 }),
-    h('div', { class: 'start' }, dealButton(s)),
+    h('div', { class: 'start pair' },
+      s.enough && h('button', { class: 'btn quiet', onclick: showSample }, 'Sample card'),
+      dealButton(s)),
   ];
 }
 
@@ -487,6 +512,10 @@ function tapWindow(space) {
 
 const timeOf = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+// One long word needs smaller type to stay on one line.
+const sizeClass = ({ text }) => (/\S{10}/.test(text) ? ' wide' : text.length > 24 ? ' long' : '');
+const windowText = (space) => [space.person && h('b', {}, space.person), h('span', {}, space.text)];
+
 function game(s, before) {
   const called = new Set(s.calls.map((c) => c.space));
   const calledBefore = new Set(before?.round === s.round ? before.calls.map((c) => c.space) : called);
@@ -497,13 +526,11 @@ function game(s, before) {
     if (!space) return h('div', { class: `window lit${wonClass}` }, wreath());
     const lit = called.has(space.id);
     const fresh = lit && !calledBefore.has(space.id);
-    const wide = /\S{10}/.test(space.text); // one long word needs smaller type to stay on one line
-    const long = space.text.length > 24;
     return h('button', {
-      class: `window${lit ? ' lit' : ''}${fresh ? ' fresh' : ''}${wide ? ' wide' : long ? ' long' : ''}${wonClass}`,
+      class: `window${lit ? ' lit' : ''}${fresh ? ' fresh' : ''}${sizeClass(space)}${wonClass}`,
       'aria-pressed': String(lit),
       onclick: () => tapWindow(space),
-    }, space.person && h('b', {}, space.person), h('span', {}, space.text));
+    }, windowText(space));
   });
   const ranked = [...s.players].sort((a, b) => b.lines - a.lines || b.marks - a.marks);
   const place = s.bingos.findIndex((b) => b.player === s.me.id);
