@@ -446,6 +446,10 @@ function settings(s) {
       ? 'Tap anything to change it. Dealing pairs names and actions at random.'
       : 'Tap anything to change it. Changes show up when you deal new boards.'),
     h('button', { class: 'btn quiet', style: 'margin-top:14px', onclick: () => share(s.code) }, `Share link (code ${s.code})`),
+    h('section', { class: 'section' },
+      h('h2', {}, `Who’s joined (${s.players.length})`),
+      playersChips(s),
+      s.players.length === 1 && h('p', { class: 'muted' }, 'Just you so far. People show up here as they join.')),
     editableList(s, { list: 'people', title: 'Names', note: 'Anyone who will be there, playing or not. Tap Adult or Kid to switch.', placeholder: 'Add a name', max: 18 }),
     editableList(s, { list: 'actions', title: 'Actions', note: 'Each one gets a random name in front of it. Tap the tag to pick whose names it can get: anyone, adults or kids.', placeholder: 'Add an action', max: 48 }),
     editableList(s, { list: 'events', title: 'Things that just happen', note: 'These go on boards without a name.', placeholder: 'Add a happening', max: 48 }),
