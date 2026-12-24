@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ACTIONS, EVENTS } from '../defaults.js';
-import { buildDeck, dealBoard, finishedLines } from '../game.js';
+import { ACTIONS, ADULT_ACTIONS, KID_ACTIONS, EVENTS } from '../defaults.js';
+import { buildDeck, dealBoard, finishedLines, possibleSpaces } from '../game.js';
 
 const PEOPLE = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay', 'Gil', 'Hal'];
-const family = { people: PEOPLE, actions: ACTIONS, events: EVENTS };
+const family = { people: PEOPLE, actions: ACTIONS, events: EVENTS, tags: { kids: ['Gil', 'Hal'], adultActions: ADULT_ACTIONS, kidActions: KID_ACTIONS } };
+const noTags = { kids: [], adultActions: [], kidActions: [] };
 
 test('boards have 24 different spaces, none about the player', () => {
   for (let i = 0; i < 200; i++) {
@@ -25,7 +26,7 @@ test('boards are full even with the smallest lists', () => {
     { people: [], actions: [], events: Array.from({ length: 24 }, (_, i) => `event ${i}`) },
   ];
   for (const lists of cases) {
-    assert.equal(new Set(dealBoard(buildDeck(lists), 'A')).size, 24);
+    assert.equal(new Set(dealBoard(buildDeck({ ...lists, tags: noTags }), 'A')).size, 24);
   }
 });
 
@@ -46,4 +47,22 @@ test('rows, columns and diagonals count, with the middle free', () => {
   assert.equal(lines(0, 6, 17, 23), 1); // diagonal
   assert.equal(lines(4, 8, 15, 19), 1); // other diagonal
   assert.equal(lines(...board), 12);
+});
+
+test('kids and adults only get actions that fit them', () => {
+  for (let i = 0; i < 100; i++) {
+    for (const { person, text } of buildDeck(family)) {
+      if (!person) continue;
+      const wrong = family.tags.kids.includes(person) ? ADULT_ACTIONS : KID_ACTIONS;
+      assert.ok(!wrong.includes(text), `${person} ${text}`);
+    }
+  }
+});
+
+test('the deck stops cleanly when some people have nothing to do', () => {
+  const lists = { people: ['A', 'B'], actions: ACTIONS.slice(0, 24), events: [], tags: { kids: ['B'], adultActions: ACTIONS.slice(0, 24), kidActions: [] } };
+  assert.equal(possibleSpaces(lists), 24);
+  const deck = buildDeck(lists);
+  assert.equal(deck.length, 24);
+  assert.ok(deck.every((s) => s.person === 'A'));
 });

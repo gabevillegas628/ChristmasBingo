@@ -237,7 +237,7 @@ function connect() {
     mine.state = next;
     mine.online = true;
     if (before && before.round !== next.round) mine.settings = false;
-    if (next.me.host) store.set('bingo-lists', { people: next.people, actions: next.actions, events: next.events });
+    if (next.me.host) store.set('bingo-lists', { people: next.people, actions: next.actions, events: next.events, tags: next.tags });
     render(before);
     if (before) announce(before, next);
   };
@@ -334,6 +334,26 @@ function openSettings(open) {
   window.scrollTo(0, 0);
 }
 
+// Each tag button steps to the next option when tapped.
+const TAGS = {
+  people: [['adult', 'Adult'], ['kid', 'Kid']],
+  actions: [['anyone', 'Anyone'], ['adults', 'Adults'], ['kids', 'Kids']],
+};
+function tagOf(s, list, text) {
+  if (list === 'people') return s.tags.kids.includes(text) ? 'kid' : 'adult';
+  if (s.tags.adultActions.includes(text)) return 'adults';
+  return s.tags.kidActions.includes(text) ? 'kids' : 'anyone';
+}
+function tagButton(list, tag, about, onchange) {
+  const options = TAGS[list];
+  const at = options.findIndex(([key]) => key === tag);
+  const [next, nextLabel] = options[(at + 1) % options.length];
+  return h('button', {
+    type: 'button', class: `tag ${tag}`, 'aria-label': `${about}: ${options[at][1]}. Change to ${nextLabel}`,
+    onclick: () => onchange(next),
+  }, options[at][1]);
+}
+
 function editableList(s, { list, title, note, placeholder, max }) {
   const rows = s[list].map((text) => {
     const input = h('input', {
@@ -345,8 +365,11 @@ function editableList(s, { list, title, note, placeholder, max }) {
         if (!next.trim() || !await act({ type: 'edit', list, from: text, text: next })) input.value = text;
       },
     });
-    return h('li', {}, input, h('button', { 'aria-label': `Remove ${text}`, onclick: () => act({ type: 'remove', list, text }) }, '×'));
+    return h('li', {}, input,
+      TAGS[list] && tagButton(list, tagOf(s, list, text), text, (tag) => act({ type: 'tag', list, text, tag })),
+      h('button', { class: 'remove', 'aria-label': `Remove ${text}`, onclick: () => act({ type: 'remove', list, text }) }, '×'));
   });
+  const newTag = TAGS[list] && (live.newTags?.[list] ?? TAGS[list][0][0]);
   const adding = h('input', { 'data-keep': list, maxlength: max, placeholder, 'aria-label': placeholder, autocomplete: 'off' });
   return h('section', { class: 'section' },
     h('h2', {}, `${title} (${s[list].length})`),
@@ -357,12 +380,18 @@ function editableList(s, { list, title, note, placeholder, max }) {
         e.preventDefault();
         const text = adding.value;
         adding.value = '';
-        if (!await act({ type: 'add', list, text })) {
+        if (!await act({ type: 'add', list, text, tag: newTag })) {
           const current = app.querySelector(`input[data-keep="${list}"]`);
           if (current && !current.value) current.value = text;
         }
       },
-    }, adding, h('button', { class: 'btn quiet' }, 'Add')),
+    }, adding,
+    newTag && tagButton(list, newTag, 'New one is for', (tag) => {
+      live.newTags = { ...live.newTags, [list]: tag };
+      render(live.state);
+    }),
+    h('button', { class: 'btn quiet' }, 'Add')),
+    list === 'actions' && s.kidIdeas >= 5 && h('button', { class: 'link', onclick: () => act({ type: 'addKidIdeas' }) }, `Add ${s.kidIdeas} ideas just for kids`),
     h('ul', { class: `edits ${list}` }, rows),
   );
 }
@@ -392,8 +421,8 @@ function settings(s) {
     h('p', { class: 'muted' }, s.status === 'lobby'
       ? 'Tap anything to change it. Dealing pairs names and actions at random.'
       : 'Tap anything to change it. Changes show up when you deal new boards.'),
-    editableList(s, { list: 'people', title: 'Names', note: 'Anyone who will be there, playing or not.', placeholder: 'Add a name', max: 18 }),
-    editableList(s, { list: 'actions', title: 'Actions', note: 'Each one gets a random name in front of it.', placeholder: 'Add an action', max: 48 }),
+    editableList(s, { list: 'people', title: 'Names', note: 'Anyone who will be there, playing or not. Tap Adult or Kid to switch.', placeholder: 'Add a name', max: 18 }),
+    editableList(s, { list: 'actions', title: 'Actions', note: 'Each one gets a random name in front of it. Tap the tag to pick whose names it can get: anyone, adults or kids.', placeholder: 'Add an action', max: 48 }),
     editableList(s, { list: 'events', title: 'Things that just happen', note: 'These go on boards without a name.', placeholder: 'Add a happening', max: 48 }),
     h('div', { class: 'start' }, dealButton(s)),
   ];

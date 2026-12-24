@@ -16,28 +16,36 @@ function shuffle(list) {
   return a;
 }
 
-export const possibleSpaces = ({ people, actions, events }) =>
-  people.length * actions.length + events.length;
+// Kids never get adults-only actions, and adults never get kids-only ones.
+const fits = ({ tags }, person, action) =>
+  !(tags.kids.includes(person) ? tags.adultActions : tags.kidActions).includes(action);
+
+const countPairs = (lists) =>
+  lists.people.reduce((n, p) => n + lists.actions.filter((a) => fits(lists, p, a)).length, 0);
+
+export const possibleSpaces = (lists) => countPairs(lists) + lists.events.length;
 
 // The deck is the set of spaces in play this round. People take turns so nobody
 // is picked on, and the least-used action goes next so the deck stays varied.
-export function buildDeck({ people, actions, events }) {
+export function buildDeck(lists) {
+  const { people, actions, events } = lists;
+  const pairs = countPairs(lists);
   const deck = shuffle(events)
-    .slice(0, people.length && actions.length ? MAX_DECK_EVENTS : events.length)
+    .slice(0, pairs ? MAX_DECK_EVENTS : events.length)
     .map((text) => ({ person: null, text }));
 
   const order = shuffle(people);
   const used = new Map(shuffle(actions).map((a) => [a, 0]));
   const taken = new Map(order.map((p) => [p, new Set()]));
-  const combos = order.length * actions.length;
-  const wanted = Math.min(combos, DECK_SIZE - deck.length);
-  for (let i = 0; i < wanted; i++) {
+  const size = deck.length + Math.min(pairs, DECK_SIZE - deck.length);
+  for (let i = 0; deck.length < size; i++) {
     const person = order[i % order.length];
     let best = null;
     for (const [action, count] of used) {
-      if (taken.get(person).has(action)) continue;
+      if (taken.get(person).has(action) || !fits(lists, person, action)) continue;
       if (best === null || count < used.get(best)) best = action;
     }
+    if (best === null) continue; // this person has run out
     taken.get(person).add(best);
     used.set(best, used.get(best) + 1);
     deck.push({ person, text: best });

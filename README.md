@@ -24,6 +24,8 @@ on another device, host included: there are no passwords.
     npm test
 
 The starting actions are in `defaults.js`. Set `FAMILY_NAMES` to a comma-separated
-list to start every game with your own names. Games are saved to
+list to start every game with your own names, and `KID_NAMES` to say which of
+them are kids. Kids only get actions marked Kids or Anyone, and adults only get
+ones marked Adults or Anyone. The host can change both in the settings. Games are saved to
 `games.json` in `DATA_DIR`, or in the attached Railway volume, and are deleted
 after 30 days without activity. Run a single instance: games live in its memory.

@@ -11,7 +11,7 @@ let child;
 let base;
 
 async function boot() {
-  child = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', DATA_DIR: dir }, stdio: ['ignore', 'pipe', 'inherit'] });
+  child = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: '0', DATA_DIR: dir, FAMILY_NAMES: 'Ann,Bob,Timmy', KID_NAMES: 'Timmy' }, stdio: ['ignore', 'pipe', 'inherit'] });
   const [line] = await once(child.stdout, 'data');
   base = `http://127.0.0.1:${/port (\d+)/.exec(line)[1]}`;
 }
@@ -97,4 +97,44 @@ test('bad requests are refused without breaking the server', async () => {
   assert.equal((await fetch(`${base}/../server.js`)).status, 404);
   assert.equal((await fetch(`${base}/%ff`)).status, 404);
   assert.equal((await fetch(`${base}/health`)).status, 200);
+});
+
+test('tags follow edits, and games saved without tags still open', async () => {
+  const host = await post('/api/games', { name: 'Nick' });
+  let s = await view(host);
+  assert.deepEqual(s.tags.kids, ['Timmy']);
+  await act(host, { type: 'add', list: 'actions', text: 'brings up taxes', tag: 'adults' });
+  await act(host, { type: 'edit', list: 'actions', from: 'brings up taxes', text: 'brings up the news' });
+  await act(host, { type: 'edit', list: 'people', from: 'Timmy', text: 'Tim' });
+  await act(host, { type: 'tag', list: 'people', text: 'Bob', tag: 'kid' });
+  s = await view(host);
+  assert.ok(s.tags.adultActions.includes('brings up the news'));
+  assert.deepEqual(s.tags.kids, ['Tim', 'Bob']);
+  await act(host, { type: 'remove', list: 'people', text: 'Tim' });
+  assert.deepEqual((await view(host)).tags.kids, ['Bob']);
+
+  // Turn it into a game saved by the first version, mid-round, with edited lists.
+  await act(host, { type: 'deal', round: 0 });
+  const board = (await view(host)).board;
+  await stop();
+  const file = path.join(dir, 'games.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const g of saved) {
+    delete g.tags;
+    if (g.code === host.code) {
+      g.people = ['Nick', 'Timmy', 'Grandpa'];
+      g.actions = ['naps', 'burns something'];
+    }
+  }
+  fs.writeFileSync(file, JSON.stringify(saved));
+  await boot();
+  s = await view(host);
+  assert.deepEqual(s.board, board);
+  assert.deepEqual(s.people, ['Nick', 'Timmy', 'Grandpa']);
+  assert.deepEqual(s.actions, ['naps', 'burns something']);
+  assert.deepEqual(s.tags, { kids: ['Timmy'], adultActions: ['burns something'], kidActions: [] });
+  await act(host, { type: 'addKidIdeas' });
+  s = await view(host);
+  assert.equal(s.kidIdeas, 0);
+  assert.equal(s.tags.kidActions.length, s.actions.length - 2);
 });

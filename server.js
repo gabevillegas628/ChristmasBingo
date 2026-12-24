@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomBytes, randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
-import { PEOPLE, ACTIONS, EVENTS } from './defaults.js';
+import { PEOPLE, KIDS, ACTIONS, ADULT_ACTIONS, KID_ACTIONS, EVENTS } from './defaults.js';
 import { SPACES, buildDeck, dealBoard, finishedLines, possibleSpaces, sameName } from './game.js';
 
 const PORT = process.env.PORT || 3000;
@@ -28,7 +28,10 @@ class UserError extends Error {
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const games = new Map();
 if (fs.existsSync(DATA_FILE)) {
-  for (const g of JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))) games.set(g.code, g);
+  for (const g of JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))) {
+    g.tags ??= makeTags(g); // games saved before kids and adults were told apart
+    games.set(g.code, g);
+  }
 }
 
 let saveTimer = null;
@@ -59,6 +62,33 @@ function cleanList(value, max, maxItems, fallback) {
   return out;
 }
 
+// Tags say who is a kid and which actions are only for one group. Anything
+// untagged is an adult, or an action for anyone.
+function makeTags({ people, actions }, given) {
+  const pick = (items, wanted) => items.filter((i) => wanted.some((w) => sameName(String(w), i)));
+  const chosen = (key, fallback) => (Array.isArray(given?.[key]) ? given[key].slice(0, 200) : fallback);
+  const adultActions = pick(actions, chosen('adultActions', ADULT_ACTIONS));
+  return {
+    kids: pick(people, chosen('kids', KIDS)),
+    adultActions,
+    kidActions: pick(actions, chosen('kidActions', KID_ACTIONS)).filter((a) => !adultActions.includes(a)),
+  };
+}
+
+const TAG_LISTS = {
+  people: { adult: null, kid: 'kids' },
+  actions: { anyone: null, adults: 'adultActions', kids: 'kidActions' },
+};
+function setTag(game, list, text, tag) {
+  const options = TAG_LISTS[list];
+  if (!options) return;
+  for (const key of Object.values(options)) {
+    if (key) game.tags[key] = game.tags[key].filter((t) => t !== text);
+  }
+  const key = Object.hasOwn(options, tag) ? options[tag] : null;
+  if (key) game.tags[key].push(text);
+}
+
 function newCode() {
   let code;
   do code = Array.from({ length: 5 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join('');
@@ -77,6 +107,7 @@ function addPlayer(game, name) {
   game.players.push(player);
   if (!game.people.some((p) => sameName(p, name)) && game.people.length < MAX.people) {
     game.people.push(name);
+    if (KIDS.some((k) => sameName(k, name))) setTag(game, 'people', name, 'kid');
   }
   if (game.status === 'playing') player.board = dealBoard(game.deck, name, calledIds(game));
   return player;
@@ -94,6 +125,8 @@ function updateBingos(game) {
   }
 }
 
+const missingKidIdeas = (game) => KID_ACTIONS.filter((k) => !game.actions.some((a) => sameName(a, k)));
+
 // What one player is allowed to see. Tokens never leave this file except to their owner.
 function viewFor(game, me) {
   const called = calledIds(game);
@@ -105,6 +138,8 @@ function viewFor(game, me) {
     people: game.people,
     actions: game.actions,
     events: game.events,
+    tags: game.tags,
+    kidIdeas: missingKidIdeas(game).length,
     enough: possibleSpaces(game) >= SPACES,
     board: me.board?.map((id) => game.deck[id]) ?? null,
     lines: me.board ? finishedLines(me.board, called) : [],
@@ -192,12 +227,36 @@ function act(game, me, body) {
       if (game[list].some((t, i) => i !== at && sameName(t, text))) throw new UserError('That one is already on the list.');
       if (at >= LISTS[list].items) throw new UserError('That list is full.');
       game[list][at] = text;
+      if (body.type === 'add') setTag(game, list, text, body.tag);
+      else {
+        for (const key of Object.keys(game.tags)) {
+          if (Object.values(TAG_LISTS[list] ?? {}).includes(key)) {
+            game.tags[key] = game.tags[key].map((t) => (t === body.from ? text : t));
+          }
+        }
+      }
       break;
     }
     case 'remove': {
       hostOnly();
       if (!list) throw new UserError('Unknown list.');
       game[list] = game[list].filter((t) => t !== body.text);
+      setTag(game, list, body.text, null);
+      break;
+    }
+    case 'tag': {
+      hostOnly();
+      if (!list || !game[list].includes(body.text)) throw new UserError('That one was already changed.', 409);
+      setTag(game, list, body.text, body.tag);
+      break;
+    }
+    case 'addKidIdeas': {
+      hostOnly();
+      for (const text of missingKidIdeas(game)) {
+        if (game.actions.length >= MAX.actions) break;
+        game.actions.push(text);
+        setTag(game, 'actions', text, 'kids');
+      }
       break;
     }
     // Also deals a fresh round while one is running. The deck is a copy, so
@@ -288,6 +347,7 @@ async function api(req, res, url) {
       calls: [],
       bingos: [],
     };
+    game.tags = makeTags(game, body.tags);
     const host = addPlayer(game, name);
     game.host = host.id;
     games.set(game.code, game);

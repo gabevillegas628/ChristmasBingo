@@ -1,27 +1,24 @@
 // Starting lists for a new game. Everything here can be changed in the lobby too.
 
-// Names come from the FAMILY_NAMES variable, separated by commas, so they stay
-// out of the code. Everyone who joins is added to the list automatically.
-export const PEOPLE = (process.env.FAMILY_NAMES ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+const names = (value) => (value ?? '').split(',').map((n) => n.trim()).filter(Boolean);
 
-// Read as "<name> <action>".
-export const ACTIONS = [
+// Names come from variables, separated by commas, so they stay out of the code.
+// Everyone who joins is added to the list automatically.
+export const PEOPLE = names(process.env.FAMILY_NAMES);
+export const KIDS = names(process.env.KID_NAMES); // which of those are kids
+
+// All of these read as "<name> <action>".
+const ANYONE = [
   'says something sassy',
   'spills a drink',
-  'falls asleep on the couch',
-  'burns something',
   "asks when we're eating",
   'sneaks a cookie',
-  'makes us take a group photo',
-  "tells a story we've all heard",
   'sings the wrong lyrics',
-  'loses their phone',
   'cheats at a game',
   'shakes a present',
   'cries happy tears',
   'complains about the cold',
   'goes back for thirds',
-  'gives advice nobody asked for',
   'laughs at their own joke',
   'blames someone else',
   'vanishes when dishes start',
@@ -30,19 +27,42 @@ export const ACTIONS = [
   'steals the good chair',
   'opens a gift too early',
   'gets tangled in the lights',
+  'drums on the table',
+  'wears a robe all day',
+  'wants a bigger tree',
+  'slides across the floor',
+];
+export const ADULT_ACTIONS = [
+  'falls asleep on the couch',
+  'burns something',
+  'makes us take a group photo',
+  "tells a story we've all heard",
+  'loses their phone',
+  'gives advice nobody asked for',
   'overdoes the decorations',
   'says the turkey is dry',
   'makes a big speech',
-  'drums on the table',
-  'wears a robe all day',
   'insists everything is fine',
-  'wants a bigger tree',
   'invites one more guest',
   'brings a mystery Jell-O',
-  'slides across the floor',
   'complains about their boss',
   'says grace way too long',
+  'brings up politics',
+  'talks about their back',
 ];
+export const KID_ACTIONS = [
+  'begs to open one present',
+  'skips dinner for dessert',
+  "says they're not tired",
+  'runs through the house',
+  'says "that\'s not fair"',
+  'asks for a phone or tablet',
+  'asks how long until Santa',
+  'has a sugar rush',
+  'puts a bow on their head',
+  'makes a mess and hides it',
+];
+export const ACTIONS = [...ANYONE, ...ADULT_ACTIONS, ...KID_ACTIONS];
 
 // Things that happen without a particular person.
 export const EVENTS = [
